@@ -1,13 +1,13 @@
 {
   "files": {
-    "main.css": "/tororu/static/css/main.33b89aaa.css",
+    "main.css": "/tororu/static/css/main.09b2fbb3.css",
     "main.js": "/tororu/static/js/main.3243e267.js",
     "index.html": "/tororu/index.html",
-    "main.33b89aaa.css.map": "/tororu/static/css/main.33b89aaa.css.map",
+    "main.09b2fbb3.css.map": "/tororu/static/css/main.09b2fbb3.css.map",
     "main.3243e267.js.map": "/tororu/static/js/main.3243e267.js.map"
   },
   "entrypoints": [
-    "static/css/main.33b89aaa.css",
+    "static/css/main.09b2fbb3.css",
     "static/js/main.3243e267.js"
   ]
 }
