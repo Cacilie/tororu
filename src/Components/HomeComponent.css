@@ -61,7 +61,7 @@ textarea:focus {
         border-radius: 3px;
         resize: none;
         font-size: 18pt;
-        line-height: 14px;
+        line-height: 1.4;
         height: 100%;
         overflow: auto;
         width: 100%;
