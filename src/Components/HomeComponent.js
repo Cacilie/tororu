@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import './HomeComponent.css'
-import { Drawer, IconButton, Icon, List } from 'rsuite';
+import { Drawer, IconButton, Icon, List, Tooltip } from 'rsuite';
 import 'rsuite/dist/styles/rsuite-default.css';
 import styled from '@emotion/styled'
 import { Collection, Item } from 'japidb';
@@ -13,8 +14,17 @@ function countWords(str) {
     return matches ? matches.length : 0;
 }
 
+const MenuToolbar = styled('ButtonToolbar')`
+  position: absolute;
+  margin-right: 30px;
+  margin-top: 10px;
+  right: 0;
+`
+
 export default function Home() {
     const [show, setShow] = useState(false)
+    const [clickedTooltip, setClickedTooltip] = useState(null)
+    const tooltipTimerRef = useRef(null)
     const [value, setValue] = useState('');
     const [rows, setRows] = useState(5);
     const [stories, setStories] = useState([])
@@ -124,19 +134,82 @@ export default function Home() {
         }
     }
 
-    const MenuToolbar = styled('ButtonToolbar')`
-      position: absolute;
-      margin-right: 30px;
-      margin-top: 10px;
-      right: 0;
-    `
+    useEffect(() => {
+        return () => {
+            if (tooltipTimerRef.current) {
+                clearTimeout(tooltipTimerRef.current)
+            }
+        }
+    }, [])
+
+    const showClickTooltip = (event, placement = 'left', dismissOnMenuTransition = false) => {
+        const target = event && (event.currentTarget || event.target)
+        if (!target || typeof target.getBoundingClientRect !== 'function') return
+
+        const rect = target.getBoundingClientRect()
+        const x = placement === 'top' ? rect.left + rect.width / 2 : rect.left
+        const y = placement === 'top' ? rect.top : rect.top + rect.height / 2
+
+        setClickedTooltip({ x, y, placement, dismissOnMenuTransition })
+        if (tooltipTimerRef.current) {
+            clearTimeout(tooltipTimerRef.current)
+        }
+        tooltipTimerRef.current = setTimeout(() => {
+            setClickedTooltip(null)
+        }, 600)
+    }
+
+    const dismissMenuTransitionTooltip = () => {
+        setClickedTooltip((current) => {
+            if (current && current.dismissOnMenuTransition) {
+                if (tooltipTimerRef.current) {
+                    clearTimeout(tooltipTimerRef.current)
+                    tooltipTimerRef.current = null
+                }
+                return null
+            }
+            return current
+        })
+    }
+
+    const handleMenuClick = (event) => {
+        showClickTooltip(event, 'left', true)
+        setShow(true)
+    }
 
     return (
         <div>
-            <Menu show={show} setShow={setShow} setCurrentStory={setCurrentStory} stories={stories} startNewStory={startNewStory} removeStory={removeStory} />
-            <MenuToolbar>
-                <IconButton icon={<Icon icon="align-justify" className={'menuIcons'} />} appearance={'link'} onClick={() => setShow(true)} />
+            <Menu
+                show={show}
+                setShow={setShow}
+                setCurrentStory={setCurrentStory}
+                stories={stories}
+                startNewStory={startNewStory}
+                removeStory={removeStory}
+                showClickTooltip={showClickTooltip}
+                onMenuTransitionEnd={dismissMenuTransitionTooltip}
+            />
+            <MenuToolbar data-test-id="menu-toolbar">
+                <IconButton icon={<Icon icon="align-justify" className={'menuIcons'} />} appearance={'link'} onClick={handleMenuClick} />
             </MenuToolbar>
+            {clickedTooltip && typeof document !== 'undefined' && createPortal(
+                <Tooltip
+                    visible
+                    className={`placement-${clickedTooltip.placement}`}
+                    style={{
+                        position: 'fixed',
+                        left: clickedTooltip.x,
+                        top: clickedTooltip.y,
+                        transform: clickedTooltip.placement === 'top'
+                            ? 'translate(-50%, -100%)'
+                            : 'translate(-100%, -50%)',
+                        pointerEvents: 'none'
+                    }}
+                >
+                    clicked
+                </Tooltip>,
+                document.body
+            )}
             <span id="wordCounter">Words - {words}</span>
             
             <textarea
@@ -153,17 +226,50 @@ export default function Home() {
 }
 
 
-function Menu({ show, setShow, setCurrentStory, stories, startNewStory, removeStory }) {
+const SMALL_SCREEN_QUERY = '(max-width: 768px)';
+
+function getIsSmallScreen() {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+        return window.matchMedia(SMALL_SCREEN_QUERY).matches;
+    }
+    return window.innerWidth <= 768;
+}
+
+function Menu({ show, setShow, setCurrentStory, stories, startNewStory, removeStory, showClickTooltip, onMenuTransitionEnd }) {
+    const [isSmallScreen, setIsSmallScreen] = useState(getIsSmallScreen);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+            const handleResize = () => setIsSmallScreen(window.innerWidth <= 768);
+            window.addEventListener('resize', handleResize);
+            return () => window.removeEventListener('resize', handleResize);
+        }
+
+        const mediaQuery = window.matchMedia(SMALL_SCREEN_QUERY);
+        const handleChange = (event) => setIsSmallScreen(event.matches);
+
+        setIsSmallScreen(mediaQuery.matches);
+        if (mediaQuery.addEventListener) {
+            mediaQuery.addEventListener('change', handleChange);
+            return () => mediaQuery.removeEventListener('change', handleChange);
+        }
+        mediaQuery.addListener(handleChange);
+        return () => mediaQuery.removeListener(handleChange);
+    }, []);
+
     return (
         <div>
             <Drawer
-                size={'md'}
+                size={isSmallScreen ? 'md' : 'xs'}
                 show={show}
                 onHide={() => setShow(false)}
+                onEntered={onMenuTransitionEnd}
+                onExited={onMenuTransitionEnd}
                 backdrop={false}
-                placement="bottom"
+                placement={isSmallScreen ? 'bottom' : 'right'}
             >
-                <Drawer.Header>
+                <Drawer.Header onHide={(event) => showClickTooltip(event, 'left', true)}>
                     <Drawer.Title>トロール (Tororu v1.5.0)</Drawer.Title>
                 </Drawer.Header>
                 <Drawer.Body>
@@ -173,14 +279,28 @@ function Menu({ show, setShow, setCurrentStory, stories, startNewStory, removeSt
                                 <List.Item key={story.id} index={index} >
                                     {story.story.slice(0, 35)}
                                     <IconButton icon={<Icon icon="right" className={'menuIcons'} />} onClick={() => setCurrentStory(story.id)} appearance="subtle" />
-                                    <IconButton icon={<Icon icon="trash" className={'menuIcons'} />} onClick={() => removeStory(story.id)} appearance="subtle" />
+                                    <IconButton
+                                        icon={<Icon icon="trash" className={'menuIcons'} />}
+                                        onClick={(event) => {
+                                            showClickTooltip(event, 'top')
+                                            removeStory(story.id)
+                                        }}
+                                        appearance="subtle"
+                                    />
                                 </List.Item>
                             )
                         })}
                     </List>
                 </Drawer.Body>
                 <Drawer.Footer>
-                    <IconButton icon={<Icon icon="plus" className={'menuIcons'} />} appearance={'link'} onClick={() => startNewStory()} />
+                    <IconButton
+                        icon={<Icon icon="plus" className={'menuIcons'} />}
+                        appearance={'link'}
+                        onClick={(event) => {
+                            showClickTooltip(event, 'left')
+                            startNewStory()
+                        }}
+                    />
 
                 </Drawer.Footer>
             </Drawer>
